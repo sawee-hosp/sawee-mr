@@ -256,6 +256,10 @@
                     </div>
                 </div>
                 <div class="flex items-center gap-2">
+                    <select id="modal-switch" onchange="switchModalDevice(this.value)" title="เลือกดูเครื่องอื่น" class="max-w-[160px] sm:max-w-[240px] px-2 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold bg-white outline-none"></select>
+                    <button onclick="showDeviceQR()" title="QR Code ของเครื่องนี้" class="bg-slate-800 hover:bg-slate-900 text-white px-3 py-1.5 rounded-lg text-sm font-semibold flex items-center gap-1.5 shadow-sm">
+                        <i class="fa-solid fa-qrcode"></i><span class="hidden sm:inline">QR</span>
+                    </button>
                     <button onclick="openPdfReport()" class="hidden sm:flex bg-amber-500 hover:bg-amber-600 text-white px-3 py-1.5 rounded-lg text-sm font-semibold transition-colors items-center gap-1.5 shadow-sm">
                         <i class="fa-solid fa-file-pdf"></i> PDF
                     </button>
@@ -708,6 +712,7 @@ async function fetchDashboardData(silent = false) {
         $('total-devices-count').innerText = allDevices.length;
         updateSummaryCounts();
         buildSidebarFilters();
+        openDeviceFromUrl();
         if (currentView === 'grid') renderCards();
         else if (currentView === 'room') renderRoomView();
         $('last-sync').innerText = 'ซิงค์ล่าสุด ' + new Date().toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' });
@@ -905,6 +910,8 @@ function openModal(deviceId) {
     const device = allDevices.find(d => d.id === deviceId);
     if (!device) return;
     selectedDeviceId = deviceId;
+    fillModalSwitch(deviceId);
+    setUrlDevice(deviceId);
     currentChartLogs = [];
     currentDrugs = [];
     setDrugPanel(false);
@@ -950,6 +957,7 @@ function closeModal() {
     panel.classList.remove('scale-100', 'opacity-100');
     panel.classList.add('scale-95', 'opacity-0');
     historySeq++; // ยกเลิกผลลัพธ์ที่กำลังโหลดอยู่
+    setUrlDevice(null);
     setTimeout(() => {
         modal.classList.add('hidden');
         document.body.classList.remove('modal-active');
@@ -1595,6 +1603,44 @@ async function deleteDevice(id) {
 <script>
 function openGuide(){ $('guide-modal').classList.remove('hidden'); }
 function closeGuide(){ $('guide-modal').classList.add('hidden'); }
+</script>
+
+<script>
+// ===== QR / ลิงก์ตรงไปยังเครื่อง (?device=ID) =====
+let urlDeviceHandled = false;
+function deviceUrl(id) { return location.origin + location.pathname + '?device=' + encodeURIComponent(id); }
+function setUrlDevice(id) {
+    try { history.replaceState(null, '', id ? '?device=' + encodeURIComponent(id) : location.pathname); } catch (e) {}
+}
+function openDeviceFromUrl() {
+    if (urlDeviceHandled) return;
+    urlDeviceHandled = true;
+    const id = new URLSearchParams(location.search).get('device');
+    if (!id) return;
+    if (allDevices.some(d => d.id === id)) openModal(id);
+    else showCustomAlert('ไม่พบอุปกรณ์จาก QR นี้ (อาจถูกปิดใช้งาน)', 'error');
+}
+function fillModalSwitch(id) {
+    const sel = $('modal-switch');
+    sel.innerHTML = allDevices.slice().sort((a, b) => String(a.room).localeCompare(String(b.room), 'th') || String(a.name).localeCompare(String(b.name), 'th'))
+        .map(d => `<option value="${escapeHtml(d.id)}">${escapeHtml((d.room ? d.room + ' · ' : '') + d.name)}</option>`).join('');
+    sel.value = id;
+}
+function switchModalDevice(id) { if (id && id !== selectedDeviceId) openModal(id); }
+function showDeviceQR() {
+    const d = allDevices.find(x => x.id === selectedDeviceId);
+    if (!d) return;
+    const url = deviceUrl(d.id);
+    const img = 'https://api.qrserver.com/v1/create-qr-code/?size=600x600&margin=10&data=' + encodeURIComponent(url);
+    const w = window.open('', '_blank');
+    if (!w) { prompt('คัดลอกลิงก์นี้ไปสร้าง QR:', url); return; }
+    w.document.write(`<!doctype html><meta charset="utf-8"><title>QR ${escapeHtml(d.name)}</title>
+<style>body{font-family:sans-serif;text-align:center;padding:24px}img{width:300px;height:300px}.u{font-size:11px;color:#666;word-break:break-all}@media print{button{display:none}}</style>
+<h2 style="margin:0 0 4px">${escapeHtml(d.name)}</h2><div>${escapeHtml(d.room || '')}</div>
+<img src="${img}" alt="QR"><div>สแกนเพื่อดูกราฟอุณหภูมิ · Sawee Cold Chain</div><p class="u">${escapeHtml(url)}</p>
+<button onclick="print()" style="padding:8px 20px;font-size:16px">🖨️ พิมพ์</button>`);
+    w.document.close();
+}
 </script>
 </body>
 </html>
