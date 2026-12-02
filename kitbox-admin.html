@@ -569,6 +569,23 @@
     if (r.status) { if (SES) logout(); SES = { token: r.token, user: r.user, sso: true }; LS.set('rxadm_session', SES); return showApp(); }
     if (!SES) { const le = $('loginErr'); le.textContent = '⚠ ' + (r.message || 'เข้าสู่ระบบจาก Portal ไม่สำเร็จ') + ' — หรือกรอก Username/รหัสผ่านผู้ดูแลด้านบน'; le.style.display = 'block'; }
   }
+  // ---------- ลิงก์ตรงจากหน้าระบบยา (portal): ?order=ID | ?go=orders | ?box=ชื่อกล่อง&do=exp|label ----------
+  const DEEP = (() => { const q = new URLSearchParams(location.search); const d = { order: q.get('order') || '', go: q.get('go') || '', box: q.get('box') || '', act: q.get('do') || '' };
+    ['order', 'go', 'box', 'do'].forEach(k => q.delete(k)); try { history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash); } catch (x) {}
+    return (d.order || d.go || d.box) ? d : null; })();
+  function runDeep() {
+    if (!DEEP || !SES) return;
+    if (DEEP.order) { if (!HIST.length) return; const o = HIST.find(x => x.id === DEEP.order); const d = DEEP; DEEP.order = ''; go('t-orders');
+      if (o) { if (stOf(o) === 'wait') checkOrder(o.id); else reprintOrder(o.id); } else Swal.fire('ไม่พบใบเบิก ' + d.order); }
+    if (DEEP.go === 'orders') { DEEP.go = ''; go('t-orders'); }
+    if (DEEP.box) { if (!CAT) return; const raw = DEEP.box, k = raw.trim().toLowerCase().replace(/\s+/g, ''), act = DEEP.act; DEEP.box = '';
+      const L = CAT.boxes, nm = b => String(b.name).toLowerCase().replace(/\s+/g, '');
+      const b = L.find(x => nm(x) === k || String(x.id).toLowerCase() === k) || L.find(x => nm(x).includes(k));
+      if (!b) return Swal.fire('ไม่พบกล่อง "' + raw + '"');
+      go('t-stock'); openBox(b.id);
+      if (act === 'label') setTimeout(startBoxCheck, 300);
+      else if (act === 'exp') toast('แตะยาเพื่อแก้วันหมดอายุ', 'info'); }
+  }
   function showApp() {
     $('auth').classList.add('hidden'); $('app').classList.remove('hidden');
     $('who').textContent = (SES.user.name || SES.user.username).split(' ')[0];
@@ -587,7 +604,7 @@
     $('dlGroups').innerHTML = [...new Set(c.boxes.flatMap(b => splitL(b.group)))].map(g => `<option value="${esc(g)}">`).join('');
     const ex = c.inv.filter(r => r[5] && daysTo(r[5]) < 0).length;
     $('bdExp').textContent = ex; $('bdExp').classList.toggle('hidden', !ex); $('m-exp').textContent = ex ? `หมดอายุแล้ว ${ex} รายการ` : 'ไม่มียาหมดอายุ';
-    renderBoxes(); if (curBox) renderBox(); renderDrugs();
+    renderBoxes(); if (curBox) renderBox(); renderDrugs(); setTimeout(runDeep, 0);
     const vis = document.querySelector('.page:not(.hidden)'); if (vis) onShow(vis.id);
   }
   const drug = ic => (CAT && CAT.drugs[ic]) || { n: ic, i: '' };
@@ -617,7 +634,7 @@
   async function refreshOrders(silent) {
     const r = await api('adminHistory');
     if (!r.status) { if (!silent && !HIST.length) $('ordList').innerHTML = `<div class="alert alert-danger">${esc(r.message)}</div>`; return; }
-    HIST = r.data; LS.set('rxadm_hist', HIST.slice(0, 120)); renderOrders(); announce();
+    HIST = r.data; LS.set('rxadm_hist', HIST.slice(0, 120)); renderOrders(); announce(); runDeep();
   }
   const stOf = o => o.status.includes('รอ') ? 'wait' : o.status.includes('จัดยาเสร็จ') ? 'done' : 'recv';
   function announce() {
