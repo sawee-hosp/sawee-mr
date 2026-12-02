@@ -39,6 +39,24 @@ public static class SwWin {
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
   [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
   [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int i);
+  public static bool IsTop(IntPtr h) { return (GetWindowLong(h, -20) & 0x8) != 0; }   // WS_EX_TOPMOST
+  public static int PidOf(IntPtr h) { uint p; GetWindowThreadProcessId(h, out p); return (int)p; }
+
+  /* หน้าต่างอื่นของ Chrome โปรไฟล์นี้ (หน้าที่เปิดจากแอปลอย เช่น Appอื่นๆ / แบบฟอร์ม) ไม่รวมหน้าต่างแอปลอยเอง */
+  public static IntPtr[] Others(int pid, IntPtr main) {
+    List<IntPtr> r = new List<IntPtr>();
+    EnumWindows(delegate (IntPtr h, IntPtr l) {
+      if (h == main || PidOf(h) != pid || !IsWindowVisible(h)) return true;
+      if (GetWindow(h, 4) != IntPtr.Zero || GetWindowTextLength(h) == 0) return true;
+      if ((GetWindowLong(h, -20) & 0x80) != 0) return true;              // ข้าม tool window (ป้าย/เมนูลอยของ Chrome)
+      StringBuilder sb = new StringBuilder(64); GetClassName(h, sb, 64);
+      if (sb.ToString() == "Chrome_WidgetWin_1") r.Add(h);
+      return true;
+    }, IntPtr.Zero);
+    return r.ToArray();
+  }
   [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr h, uint cmd);
   [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
@@ -226,6 +244,9 @@ Place-Window $hwnd
 $script:hwnd = $hwnd
 $script:onTop = $true
 $script:placeAgain = 3          # จัดตำแหน่งซ้ำอีก 3 รอบแรก เผื่อ Chrome ปรับขนาดตัวเองตอนโหลดหน้าเว็บ
+$script:pid  = [SwWin]::PidOf($hwnd)
+$script:seen = @{}               # หน้าต่างที่เปิดจากแอปลอย (เคยเห็นแล้ว)
+$script:tick = 0
 
 # ---------- คำสั่ง ----------
 function Toggle-Window {
@@ -289,13 +310,39 @@ if ($hk.Ok) {
   $tray.ShowBalloonTip(4000, $APP_NAME, "ปุ่มลัด $HOTKEY_TXT ถูกโปรแกรมอื่นใช้อยู่ — คลิกไอคอนนี้เพื่อซ่อน/แสดงแทน", [System.Windows.Forms.ToolTipIcon]::Warning)
 }
 
-# ---------- เฝ้าหน้าต่าง: ย้ำ "บนสุด" ทุก 2 วินาที / ปิด Chrome แล้วโปรแกรมนี้ปิดตาม ----------
+# ---------- เฝ้าหน้าต่าง ----------
+#  - หน้าต่างที่เปิดจากแอปลอย (Appอื่นๆ / แบบฟอร์ม): เปิดใหม่ = ขยายเต็มจอ อยู่หน้าแอปลอย
+#    ขณะกำลังใช้หน้าต่างนั้น → อยู่บนสุด · สลับไปโปรแกรมอื่น (เช่น HOSxP) → ปลดบนสุด ให้โปรแกรมนั้นขึ้นมาได้ปกติ
+#  - แอปลอย: ย้ำ "บนสุด" ทุก 2 วินาที (ยกเว้นตอนกำลังใช้หน้าต่างที่เปิดจากแอป)
+#  - ปิด Chrome แล้วโปรแกรมนี้ปิดตาม
 $timer = New-Object System.Windows.Forms.Timer
-$timer.Interval = 2000
+$timer.Interval = 400
 $timer.add_Tick({
   if (-not [SwWin]::IsWindow($script:hwnd)) { Close-App; return }
-  if ($script:placeAgain -gt 0) { $script:placeAgain--; Place-Window $script:hwnd; return }
-  if ($script:onTop -and [SwWin]::IsWindowVisible($script:hwnd)) {
+  $script:tick++
+  $fg = [SwWin]::GetForegroundWindow()
+  $fgPop = $false
+  $now = @{}
+  foreach ($w in [SwWin]::Others($script:pid, $script:hwnd)) {
+    $k = [long]$w; $now[$k] = 1
+    if (-not $script:seen.ContainsKey($k)) {
+      $script:seen[$k] = 1
+      [void][SwWin]::ShowWindow($w, 3)                                 # ขยายเต็มจอ
+      [void][SwWin]::SetWindowPos($w, $TOPMOST, 0, 0, 0, 0, ($SWP_NOMOVE -bor $SWP_NOSIZE -bor $SWP_SHOWWINDOW))
+      [void][SwWin]::SetForegroundWindow($w)
+      $fgPop = $true; continue
+    }
+    if ($w -eq $fg -and -not [SwWin]::IsIconic($w)) {
+      $fgPop = $true
+      if (-not [SwWin]::IsTop($w)) { [void][SwWin]::SetWindowPos($w, $TOPMOST, 0, 0, 0, 0, ($SWP_NOMOVE -bor $SWP_NOSIZE -bor $SWP_NOACTIVATE)) }
+    } elseif ([SwWin]::IsTop($w)) {
+      [void][SwWin]::SetWindowPos($w, $NOTOPMOST, 0, 0, 0, 0, ($SWP_NOMOVE -bor $SWP_NOSIZE -bor $SWP_NOACTIVATE))
+    }
+  }
+  foreach ($k in @($script:seen.Keys)) { if (-not $now.ContainsKey($k)) { $script:seen.Remove($k) } }
+  if ($script:tick % 5 -ne 0) { return }                               # งานด้านล่างทำทุก 2 วินาที
+  if ($script:placeAgain -gt 0) { $script:placeAgain--; if (-not $fgPop) { Place-Window $script:hwnd }; return }
+  if ($script:onTop -and -not $fgPop -and [SwWin]::IsWindowVisible($script:hwnd)) {
     [void][SwWin]::SetWindowPos($script:hwnd, $TOPMOST, 0, 0, 0, 0, ($SWP_NOMOVE -bor $SWP_NOSIZE -bor $SWP_NOACTIVATE))
   }
 })
