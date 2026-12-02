@@ -580,11 +580,21 @@
     if (DEEP.go === 'orders') { DEEP.go = ''; go('t-orders'); }
     if (DEEP.box) { if (!CAT) return; const raw = DEEP.box, k = raw.trim().toLowerCase().replace(/\s+/g, ''), act = DEEP.act; DEEP.box = '';
       const L = CAT.boxes, nm = b => String(b.name).toLowerCase().replace(/\s+/g, '');
-      const b = L.find(x => nm(x) === k || String(x.id).toLowerCase() === k) || L.find(x => nm(x).includes(k));
-      if (!b) return Swal.fire('ไม่พบกล่อง "' + raw + '"');
+      const exact = L.find(x => nm(x) === k || String(x.id).toLowerCase() === k);
+      const hits = exact ? [exact] : L.filter(x => (nm(x) + ' ' + String(x.group || '').toLowerCase().replace(/\s+/g, '')).includes(k));
+      if (!hits.length) return Swal.fire('ไม่พบกล่อง "' + raw + '"');
+      if (!exact) {   // ชื่อไม่ตรงทั้งหมด → ให้เลือกเองก่อน ไม่เดาให้
+        const opts = {}; hits.slice(0, 40).forEach(x => opts[x.id] = x.name + (x.group ? ' · ' + x.group : ''));
+        return Swal.fire({ title: 'เลือกกล่อง "' + raw + '"', input: 'radio', inputOptions: opts, showCancelButton: true, confirmButtonText: 'เปิดกล่องนี้', cancelButtonText: 'ยกเลิก',
+          inputValidator: v => !v && 'กรุณาเลือกกล่อง' }).then(r => { if (r.isConfirmed) boxDeep(r.value, act); });
+      }
+      return boxDeep(hits[0].id, act); }
+  }
+  function boxDeep(id, act) {
+      const b = BOX[id]; if (!b) return;
       go('t-stock'); openBox(b.id);
       if (act === 'label') setTimeout(startBoxCheck, 300);
-      else if (act === 'exp') toast('แตะยาเพื่อแก้วันหมดอายุ', 'info'); }
+      else if (act === 'exp') toast('แตะยาเพื่อแก้วันหมดอายุ', 'info');
   }
   function showApp() {
     $('auth').classList.add('hidden'); $('app').classList.remove('hidden');
