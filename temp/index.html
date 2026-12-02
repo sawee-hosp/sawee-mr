@@ -554,7 +554,21 @@ function parseDeviceDate(v) {
     return Date.parse(v);
 }
 
-function isOffline(dateString) {
+// แสดงเวลาแบบ "x นาทีที่แล้ว" เพื่อเทียบกับเวลาเครื่องได้ทันที
+function relTime(v) {
+    const ms = parseDeviceDate(v);
+    if (isNaN(ms)) return '';
+    const min = Math.round((Date.now() - ms) / 60000);
+    if (min < -5) return `อนาคต ${Math.round(-min / 60)} ชม. (timezone ผิด?)`;
+    if (min < 1) return 'เมื่อสักครู่';
+    if (min < 60) return `${min} นาทีที่แล้ว`;
+    if (min < 1440) return `${Math.floor(min / 60)} ชม. ${min % 60} นาทีที่แล้ว`;
+    return `${Math.floor(min / 1440)} วันที่แล้ว`;
+}
+
+function isOffline(dateString, onlineFlag) {
+    if (onlineFlag === true || onlineFlag === 'true') return false;   // Tuya บอกว่าออนไลน์ เชื่อค่านี้ก่อน
+    if (onlineFlag === false || onlineFlag === 'false') return true;
     if (!dateString) return true;
     const ms = parseDeviceDate(dateString);
     if (isNaN(ms)) return false;
@@ -764,7 +778,7 @@ function getDevicePresentation(device) {
     const humStr = hasValue(current.humid) ? current.humid + '%' : '--';
     if (isSmoke) tempStr = isSmokeAlert ? 'พบกลุ่มควัน' : 'ปกติ';
 
-    return { current, L, triggerAlert, isOff: isOffline(current.lastUpdate), deviceIcon, isSmoke, tempVal, humVal, tempStr, humStr };
+    return { current, L, triggerAlert, isOff: isOffline(current.lastUpdate, current.online), deviceIcon, isSmoke, tempVal, humVal, tempStr, humStr };
 }
 
 const EMPTY_HTML = `<div class="col-span-full py-16 text-center bg-white/60 backdrop-blur-md rounded-2xl border border-white"><i class="fa-solid fa-box-open text-3xl text-slate-400 mb-3"></i><h3 class="text-lg font-bold text-slate-800">ไม่พบอุปกรณ์</h3></div>`;
@@ -799,7 +813,7 @@ function renderCards() {
             <p class="text-[10px] ${subText} mt-2 font-semibold">เกณฑ์ ${p.L.minT}–${p.L.maxT}°C${p.L.hasHum ? ` · ${p.L.minH}–${p.L.maxH}%` : ''}</p>`;
 
         const lu = p.current.lastUpdate ? String(p.current.lastUpdate) : '';
-        const shortUpdate = lu ? (lu.split(' ')[1] || lu) : '--';
+        const shortUpdate = lu ? ((lu.split(' ')[1] || lu) + (relTime(lu) ? ' · ' + relTime(lu) : '')) : '--';
         const luClass = p.isOff ? "bg-red-50 text-red-600 font-bold border-red-200" : (A ? "text-white border-white/30" : "text-slate-500 bg-slate-50 border-slate-100");
 
         return `
@@ -904,8 +918,8 @@ function openModal(deviceId) {
     $('modal-battery').innerText = hasValue(current.battery) ? current.battery + '%' : 'N/A';
 
     const upd = $('modal-lastupdate');
-    upd.innerText = current.lastUpdate || 'ไม่มีข้อมูล';
-    upd.className = isOffline(current.lastUpdate) ? 'font-bold text-red-600 bg-red-50 px-2 py-0.5 rounded animate-pulse text-sm' : 'font-bold text-slate-800 text-sm';
+    upd.innerText = current.lastUpdate ? `${current.lastUpdate} (${relTime(current.lastUpdate)})` : 'ไม่มีข้อมูล';
+    upd.className = isOffline(current.lastUpdate, current.online) ? 'font-bold text-red-600 bg-red-50 px-2 py-0.5 rounded animate-pulse text-sm' : 'font-bold text-slate-800 text-sm';
 
     if (isSmokeDevice(device)) {
         $('chart-section').classList.add('hidden');
