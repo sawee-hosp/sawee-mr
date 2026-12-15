@@ -42,6 +42,7 @@ if ($Mode -eq 'uninstall') {
   Stop-App
   foreach ($p in ($links + $oldLinks)) { Remove-Item $p -ErrorAction SilentlyContinue }
   Remove-Item $UKEY -Recurse -Force -ErrorAction SilentlyContinue
+  Remove-Item 'HKCU:\Software\Policies\Google\Chrome\OverrideSecurityRestrictionsOnInsecureOrigin' -Recurse -Force -ErrorAction SilentlyContinue
   # ลบโฟลเดอร์หลังสคริปต์นี้ปิดแล้ว (สคริปต์อยู่ในโฟลเดอร์เดียวกัน)
   Start-Process cmd.exe -WindowStyle Hidden -ArgumentList ('/c timeout /t 2 >nul & rmdir /s /q "' + $DEST + '"')
   Write-Host "ถอนการติดตั้ง $APP_NAME เรียบร้อย"

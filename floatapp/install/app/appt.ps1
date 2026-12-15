@@ -216,13 +216,23 @@ function Set-ChromePrefs {
   } catch {}
 }
 
+# ให้กล้องใช้ได้บนเครื่องใน LAN (http) ผ่าน policy ของผู้ใช้ - ไม่มีแถบเตือนด้านบน
+function Set-CamPolicy {
+  try {
+    $k = 'HKCU:\Software\Policies\Google\Chrome\OverrideSecurityRestrictionsOnInsecureOrigin'
+    if (-not (Test-Path $k)) { New-Item -Path $k -Force | Out-Null }
+    Set-ItemProperty -Path $k -Name '1' -Value 'http://192.168.40.90'
+    Set-ItemProperty -Path $k -Name '2' -Value 'http://192.168.80.130'
+  } catch {}
+}
+
 if ($hwnd -eq [IntPtr]::Zero) {
+  Set-CamPolicy
   Set-ChromePrefs
   $g = Get-Geometry
   $chromeArgs = @(
     "--app=$URL",
     "--user-data-dir=`"$PROFILE_DIR`"",
-    '--unsafely-treat-insecure-origin-as-secure=http://192.168.40.90,http://192.168.80.130',
     "--window-size=$($g.W),$($g.H)",
     "--window-position=$($g.X),$($g.Y)",
     '--no-first-run', '--no-default-browser-check',
