@@ -222,6 +222,7 @@ if ($hwnd -eq [IntPtr]::Zero) {
   $chromeArgs = @(
     "--app=$URL",
     "--user-data-dir=`"$PROFILE_DIR`"",
+    '--unsafely-treat-insecure-origin-as-secure=http://192.168.40.90,http://192.168.80.130',
     "--window-size=$($g.W),$($g.H)",
     "--window-position=$($g.X),$($g.Y)",
     '--no-first-run', '--no-default-browser-check',
