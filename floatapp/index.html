@@ -1597,6 +1597,13 @@ function rxShow(kind){
     '<button onclick="location.href=RX_LIST[0]">เปิดระบบยา</button>'+
     '<button onclick="toggleRx(false)">‹ กลับสู่หน้าตารางนัด</button></div>';
 }
+const HOSP_IP=['61.19.40.38'];   // IP ขาออกของเน็ต รพ.สวี
+async function inHospital(){
+  try{ const ac=new AbortController(), t=setTimeout(()=>ac.abort(),4000);
+    const j=await (await fetch('https://api.ipify.org?format=json',{cache:'no-store',signal:ac.signal})).json(); clearTimeout(t);
+    return HOSP_IP.includes(j.ip);
+  }catch(e){ return false; }
+}
 /* เช็กทีละที่อยู่ — แค่เครื่องตอบกลับก็พอ (no-cors) เจอแล้วเปิดทันที */
 async function rxPing(url){
   const host=(new URL(url)).hostname, space=/^(localhost|127\.|\[::1\])/.test(host)?'loopback':'local';
@@ -1611,8 +1618,10 @@ async function rxPing(url){
 async function rxCheck(){
   if(rxBusy) return; rxBusy=true; rxShow('wait');
   try{
-    /* เปิดระบบยาทันที (ไม่ตรวจล่วงหน้า: Chrome บล็อกการตรวจจากหน้า https ไปเครื่องใน รพ. ทำให้ขึ้นเตือนผิดทั้งที่ใช้งานได้) */
-    location.href=RX_LIST[0]; return;
+    /* เช็กว่าอยู่ในเครือข่าย รพ. จาก IP ขาออก (ตรวจจากหน้า https ไปเครื่องใน LAN ตรง ๆ ไม่ได้ Chrome บล็อก)
+       อยู่ใน รพ. → เปิดระบบยาทันที / ไม่ใช่หรือเช็กไม่ได้ → แสดงคำเตือน (ยังมีปุ่ม "เปิดระบบยา" ให้ลองเองได้) */
+    if(await inHospital()){ location.href=RX_LIST[0]; return; }
+    rxShow('lan');
   }finally{ rxBusy=false; }
 }
 
