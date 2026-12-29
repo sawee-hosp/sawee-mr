@@ -785,6 +785,9 @@
   function groupHead(g) {
     return `<div class="grp-head"><span>${getBoxIcon(g.box.type)}</span><span>${esc(g.box.name)}</span><span class="cnt">${g.rows.length} รายการ${g.box.group ? ' · ' + esc(splitList(g.box.group)[0]) : ''}</span></div>`;
   }
+  // FBC งานฝากครรภ์ 3 รายการ ใช้รหัสยาเดียวกัน (1000483) ต่างกันที่วิธีกิน → ต่อท้ายชื่อตาม Inventory ID (แสดงผลเท่านั้น)
+  const USE_NOTE = { ff7d4db8: '1x1 pcเย็น1ชม #30tab', '537925fe': '1x2 pcเย็น1ชม #60tab', e764c7cf: '1x3 pcเย็น1ชม #90tab' };
+  const rowName = r => nameOf(r[2]) + (String(r[2]) === '1000483' && USE_NOTE[r[0]] ? ` (${USE_NOTE[r[0]]})` : '');
   function drugCard(r, score) {
     const [invId, , ic, max, act] = r, d = CAT.drugs[ic] || {};
     const inC = cart.find(c => c.invId === invId), q = reqQty[invId] || 1;
@@ -792,7 +795,7 @@
       ${d.ha ? '<div class="badge-ha">HAD</div>' : ''}${inC ? `<div class="incart-tag">ในใบเบิก ${inC.qty}</div>` : ''}
       <div class="drug-img-wrap"><img src="${DEFAULT_IMG}" data-raw="${esc(d.i)}" class="drug-img lazy"></div>
       <div class="drug-info">
-        <div class="drug-name">${esc(d.n || ic)}</div>
+        <div class="drug-name">${esc(rowName(r))}</div>
         <div class="d-flex justify-content-between small text-muted mb-2"><span>มี ${fmtN(act)}/${fmtN(max)}</span><span class="text-primary fw-bold">${fmtN(d.p)} บ.${d.u ? '/' + esc(d.u) : ''}</span></div>
         <div class="qty-wrap"><div class="btn-qty" onclick="adj('${invId}',-1)">-</div><input class="inp-qty" id="qty-${invId}" type="number" inputmode="numeric" min="1" value="${q}" onchange="setReq('${invId}',this.value)"><div class="btn-qty" onclick="adj('${invId}',1)">+</div></div>
         <button class="btn btn-sm btn-primary w-100 mt-2 rounded-pill fw-bold" onclick="addCart('${invId}')">ใส่ใบเบิก</button>
@@ -827,7 +830,7 @@
         by[bid].map(({ c, idx, r }) => {
           const d = CAT.drugs[r[2]] || {}, tot = (d.p || 0) * c.qty; sum += tot;
           return `<div class="d-flex align-items-center gap-2 mb-2 bg-white rounded p-2 border">
-            <div class="flex-grow-1"><div class="fw-bold small">${esc(d.n || r[2])}</div><div class="small text-muted">${fmtN(d.p)} × ${c.qty} ${esc(d.u || '')} = <b>${fmtB(tot)}</b></div></div>
+            <div class="flex-grow-1"><div class="fw-bold small">${esc(rowName(r))}</div><div class="small text-muted">${fmtN(d.p)} × ${c.qty} ${esc(d.u || '')} = <b>${fmtB(tot)}</b></div></div>
             <div class="qty-wrap" style="margin:0;width:118px"><div class="btn-qty" onclick="cartQty(${idx},-1)">-</div><span class="inp-qty">${c.qty}</span><div class="btn-qty" onclick="cartQty(${idx},1)">+</div></div>
             <i class="fas fa-trash text-danger cursor-pointer p-1" onclick="cartDel(${idx})"></i></div>`;
         }).join('');
