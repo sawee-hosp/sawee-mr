@@ -1633,7 +1633,9 @@ async function rxCheck(){
   try{
     /* เช็กว่าอยู่ในเครือข่าย รพ. จาก IP ขาออก (ตรวจจากหน้า https ไปเครื่องใน LAN ตรง ๆ ไม่ได้ Chrome บล็อก)
        อยู่ใน รพ. → เปิดระบบยาทันที / ไม่ใช่หรือเช็กไม่ได้ → แสดงคำเตือน (ยังมีปุ่ม "เปิดระบบยา" ให้ลองเองได้) */
-    if(await inHospital()){ location.href=RX_LIST[0]; return; }
+    const ok=await inHospital();
+    if(!document.body.classList.contains('rx')) return;   // ผู้ใช้กดกลับตารางนัดระหว่างรอเช็ก → ไม่ต้องพาไประบบยา
+    if(ok){ location.href=RX_LIST[0]; return; }
     rxShow('lan');
   }finally{ rxBusy=false; }
 }
