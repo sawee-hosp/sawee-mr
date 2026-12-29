@@ -1599,11 +1599,23 @@ function rxShow(kind){
     '<button onclick="toggleRx(false)">‹ กลับสู่หน้าตารางนัด</button></div>';
 }
 const HOSP_IP=['61.19.40.38'];   // IP ขาออกของเน็ต รพ.สวี
+async function myIP(){
+  for(const u of ['https://api.ipify.org?format=json','https://api64.ipify.org?format=json']){
+    try{ const ac=new AbortController(), t=setTimeout(()=>ac.abort(),5000);
+      const j=await (await fetch(u,{cache:'no-store',signal:ac.signal})).json(); clearTimeout(t); if(j.ip) return j.ip;
+    }catch(e){}
+  }
+  return '';
+}
+/* เครื่องนี้เคยเข้าระบบยาได้จริงภายใน 30 วัน (กลับมาจาก portal.php) */
+function rxSeen(){ try{ return Date.now()-(+localStorage.getItem('rxOK')||0) < 30*864e5; }catch(e){ return false; } }
 async function inHospital(){
-  try{ const ac=new AbortController(), t=setTimeout(()=>ac.abort(),4000);
-    const j=await (await fetch('https://api.ipify.org?format=json',{cache:'no-store',signal:ac.signal})).json(); clearTimeout(t);
-    return HOSP_IP.includes(j.ip);
-  }catch(e){ return false; }
+  if(rxSeen()) return true;
+  const ip=await myIP();
+  if(HOSP_IP.includes(ip)) return true;
+  /* เน็ตบางจุดออกคนละเส้น → ลองเรียกเครื่องระบบยาตรง ๆ */
+  for(const u of RX_LIST){ if(await rxPing(u)) return true; }
+  return false;
 }
 /* เช็กทีละที่อยู่ — แค่เครื่องตอบกลับก็พอ (no-cors) เจอแล้วเปิดทันที */
 async function rxPing(url){
@@ -1632,6 +1644,7 @@ initRememberedPw();
 if(TOKEN) startApp();
 /* จำหน้าล่าสุดของเครื่องนี้ — ค่าเริ่มต้น = พิมพ์แบบฟอร์ม (ระบบยา) */
 const _v=new URLSearchParams(location.search).get('view');
+if(/^http:\/\/192\.168\./.test(document.referrer)){ try{localStorage.setItem('rxOK',Date.now());}catch(e){} }
 if(_v==='appt'||_v==='rx'){ try{localStorage.setItem('lastView',_v);}catch(e){} history.replaceState(null,'',location.pathname); }
 if((localStorage.getItem('lastView')||'rx')==='rx') toggleRx(true,true);
 window.addEventListener('pageshow',e=>{ if(e.persisted && document.body.classList.contains('rx')) toggleRx(false,true); });   // กด Back กลับมาจากระบบยา
